@@ -1,0 +1,9 @@
+# datasets are downloaded with data/get_data.sh (not redistributed here)
+data/astd/
+data/arsarcasm/
+# trained models and large intermediate files
+models/
+results/*.npy
+__pycache__/
+*.pyc
+.venv/
