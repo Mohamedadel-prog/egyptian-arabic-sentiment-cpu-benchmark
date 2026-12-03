@@ -1,0 +1,37 @@
+{
+ "astd_duplicates_exact": {
+  "dup_groups": 5,
+  "tweets_in_dup_groups": 10,
+  "cross_split_groups": 4
+ },
+ "arsar_egy_duplicates_exact": {
+  "dup_groups": 38,
+  "tweets_in_dup_groups": 76,
+  "cross_split_groups": 0
+ },
+ "arsar_egy_label_conflict_groups_exact": 12,
+ "arsar_egy_in_astd_exact": {
+  "official_train": 1003,
+  "official_train_total": 2675,
+  "official_test": 0,
+  "official_test_total": 306
+ },
+ "astd_duplicates_normalized": {
+  "dup_groups": 66,
+  "tweets_in_dup_groups": 137,
+  "cross_split_groups": 44
+ },
+ "arsar_egy_duplicates_normalized": {
+  "dup_groups": 41,
+  "tweets_in_dup_groups": 82,
+  "cross_split_groups": 0
+ },
+ "arsar_egy_label_conflict_groups_normalized": 12,
+ "arsar_egy_in_astd_normalized": {
+  "official_train": 1032,
+  "official_train_total": 2675,
+  "official_test": 0,
+  "official_test_total": 306
+ },
+ "astd_test_seen_in_trainval_normalized": 32
+}

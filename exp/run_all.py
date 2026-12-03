@@ -3,7 +3,7 @@ pooled Egyptian ArSarcasm-v2 subset (stratified 5-fold CV), plus the official
 ArSarcasm-v2 split for the distribution-shift analysis."""
 import sys, os, time, json, itertools
 import numpy as np
-from sklearn.model_selection import StratifiedKFold, train_test_split
+from sklearn.model_selection import StratifiedKFold, StratifiedGroupKFold, train_test_split
 from sklearn.metrics import f1_score
 from common import *
 from models_nn import FastTextModel, TorchModel
@@ -75,11 +75,14 @@ def arsar_cv():
     sar = np.array(trn_flags + val_flags + ds['test_sarcasm'])
     assert len(sar) == len(y)
     X = np.array(X, dtype=object)
-    skf = StratifiedKFold(5, shuffle=True, random_state=42)
+    # group identical tweets (after normalization) so that duplicates never cross folds
+    _, groups = np.unique(X.astype(str), return_inverse=True)
+    skf = StratifiedGroupKFold(5, shuffle=True, random_state=42)
     names = CLS + ['fastText-word', 'fastText-subword'] + NN
     res = {n: {'folds': [], 'oof': [None] * len(y)} for n in names}
-    for k, (tri, tei) in enumerate(skf.split(X, y)):
-        a, v = train_test_split(tri, test_size=0.1, stratify=y[tri], random_state=k)
+    for k, (tri, tei) in enumerate(skf.split(X, y, groups)):
+        inner = StratifiedGroupKFold(10, shuffle=True, random_state=k)
+        ai, vi = next(inner.split(X[tri], y[tri], groups[tri])); a, v = tri[ai], tri[vi]
         for name in names:
             m, info = fit_any(name, list(X[a]), list(y[a]), list(X[v]), list(y[v]), labels, seed=k)
             pred = m.predict(list(X[tei])); r = scores(y[tei], pred, labels); r.update(info); res[name]['folds'].append(r)
@@ -96,7 +99,7 @@ def arsar_cv():
         res[name]['sarcastic_acc'] = scores(y[sar], oof[sar], labels)['acc']
         res[name]['non_sarcastic_acc'] = scores(y[~sar], oof[~sar], labels)['acc']
         res[name]['oof'] = list(map(str, oof))
-    res['_meta'] = {'n': int(len(y)), 'n_sarcastic': int(sar.sum()), 'labels': labels,
+    res['_meta'] = {'n': int(len(y)), 'n_sarcastic': int(sar.sum()), 'labels': labels, 'cv': 'StratifiedGroupKFold(5), groups = identical normalized text',
                     'class_counts': {l: int((y == l).sum()) for l in labels},
                     'sent_by_sarcasm': {str(s): {l: int(((y == l) & (sar == s)).sum()) for l in labels} for s in (True, False)}}
     np.save(os.path.join(RES, 'arsar_pooled_y.npy'), y); np.save(os.path.join(RES, 'arsar_pooled_sar.npy'), sar)
@@ -110,6 +113,8 @@ def arsar_official():
     for name in CLS + ['fastText-word', 'fastText-subword'] + NN:
         m, info = fit_any(name, Xtr, ytr, Xva, yva, labels, 0)
         pred = m.predict(Xte); r = scores(yte, pred, labels); r.update(info)
+        np.save(os.path.join(RES, f'pred_official__arsar_egy__{name}.npy'), np.array(pred, dtype=object), allow_pickle=True)
+        r['ci95'] = bootstrap_ci(yte, pred, labels)
         r['val_pred_macro_f1'] = float(mf1(yva, m.predict(Xva), labels))
         r['f1_pn'] = (r['per_class_f1']['POS'] + r['per_class_f1']['NEG']) / 2
         res[name] = r; print('official', name, f"val={r['val_pred_macro_f1']:.4f} test={r['macro_f1']:.4f}", flush=True)

@@ -59,7 +59,7 @@ def run(dsname, level='P4_emoji', models=GRID, save=True):
             r['non_sarcastic'] = scores(np.array(yte)[~sar], np.array(pred)[~sar], labels)['macro_f1']
         out[name] = r
         if save:
-            joblib.dump(m, os.path.join(MODELS, f'{dsname}__{name}.joblib'), compress=3)
+            joblib.dump(m, os.path.join(MODELS, f'{dsname}__{name}.joblib'))
             np.save(os.path.join(RES, f'pred__{dsname}__{name}.npy'), np.array(pred, dtype=object), allow_pickle=True)
         print(dsname, level, name, f"val={best[0]:.4f} test={r['macro_f1']:.4f} acc={r['acc']:.4f} h={best[1]} t={tt:.1f}s", flush=True)
     return out

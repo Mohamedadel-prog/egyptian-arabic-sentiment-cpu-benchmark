@@ -1,0 +1,12 @@
+{
+ "numpy+scipy+scikit-learn+joblib": {
+  "mib_median_of_3": 119.98046875
+ },
+ "fasttext (incl. numpy)": {
+  "mib_median_of_3": 16.8515625
+ },
+ "torch": {
+  "mib_median_of_3": 498.2421875
+ },
+ "torch_version": "2.15.0+cu132"
+}

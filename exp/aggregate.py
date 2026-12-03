@@ -39,16 +39,9 @@ for m in ALL:
 open(os.path.join(TEX, 'tab_astd.tex'), 'w').write('\n'.join(rows))
 facts['astd'] = astd; facts['best_astd'] = best_astd
 
-# paired bootstrap: best vs every other model (seed-0 predictions)
+# seed-0 predictions (used for the confusion matrix); significance tests live in stats.py
 ds = load_astd(); y = np.array(ds['test'][1]); labs = labels_of(ds)
 P = {m: np.load(os.path.join(RES, f'pred__astd__{m}.npy'), allow_pickle=True).astype(str) for m in ALL}
-rng = np.random.RandomState(1); B = 2000; idx = [rng.randint(0, len(y), len(y)) for _ in range(B)]
-pvals = {}
-for m in ALL:
-    if m == best_astd: continue
-    d = np.array([f1_score(y[i], P[best_astd][i], labels=labs, average='macro') - f1_score(y[i], P[m][i], labels=labs, average='macro') for i in idx])
-    pvals[m] = float((d <= 0).mean())
-facts['pvals_vs_best_astd'] = pvals
 
 # ---------------- ArSarcasm-Egy CV + official
 cv, off = R('cv__arsar_egy.json'), R('official__arsar_egy.json')
@@ -59,7 +52,8 @@ for m in ALL:
     pn = (r['oof_scores']['per_class_f1']['POS'] + r['oof_scores']['per_class_f1']['NEG']) / 2
     mf = f"{r['mean_macro_f1']:.3f}$\\pm${r['std_macro_f1']:.3f}"
     if m == best_cv: mf = '\\textbf{' + mf + '}'
-    rows.append(f"{DISP[m]} & {mf} & {f3(r['mean_acc'])} & {f3(pn)} & {f3(r['sarcastic_macro_f1'])} & {f3(r['non_sarcastic_macro_f1'])} & {f3(o['val_pred_macro_f1'])} & {f3(o['macro_f1'])} \\\\")
+    ci = R('stats.json')['official_test_ci'][m]['ci95']
+    rows.append(f"{DISP[m]} & {mf} & {f3(r['mean_acc'])} & {f3(pn)} & {f3(o['val_pred_macro_f1'])} & {f3(o['macro_f1'])} & [{ci[0]:.3f}, {ci[1]:.3f}] \\\\")
     if m in ('SVM-word+char', 'fastText-subword'): rows.append('\\midrule')
 open(os.path.join(TEX, 'tab_arsar.tex'), 'w').write('\n'.join(rows))
 facts['cv'] = {m: {k: cv[m][k] for k in ('mean_macro_f1', 'std_macro_f1', 'mean_acc', 'sarcastic_macro_f1', 'non_sarcastic_macro_f1', 'sarcastic_acc', 'non_sarcastic_acc')} for m in ALL}
@@ -75,7 +69,7 @@ order = CLS + ['fastText-word', 'fastText-word-q', 'fastText-subword', 'fastText
 for m in order:
     if m not in eff: continue
     b = eff[m]
-    rows.append(f"{DISP[m]} & {b['size_bytes']/2**20:.1f} & {b['load_mem_mb']:.1f} & {fl(b['lat_median_ms'])} & {fl(b['lat_p95_ms'])} & {b['throughput_tps']:,.0f} & {f3(b['macro_f1'])} \\\\".replace(',', '{,}'))
+    rows.append(f"{DISP[m]} & {b['size_mib']:.1f} & {b['load_mem_mib']:.1f} & {fl(b['lat_median_ms'])} & {fl(b['lat_p95_ms'])} & {b['throughput_tps']:,.0f} & {f3(b['macro_f1'])} \\\\".replace(',', '{,}'))
     if m in ('SVM-word+char', 'fastText-subword-q'): rows.append('\\midrule')
 open(os.path.join(TEX, 'tab_eff.tex'), 'w').write('\n'.join(rows))
 facts['eff'] = eff
@@ -99,7 +93,7 @@ fig, ax = plt.subplots(figsize=(3.4, 2.5))
 for m in order:
     if m not in eff: continue
     fam = FAM.get(m.replace('-q', ''), 'fastText'); b = eff[m]
-    ax.scatter(b['lat_median_ms'], b['macro_f1'], s=12 + 6 * np.sqrt(b['size_bytes'] / 2**20), color=COL[fam],
+    ax.scatter(b['lat_median_ms'], b['macro_f1'], s=12 + 6 * np.sqrt(b['size_mib']), color=COL[fam],
                alpha=0.8, edgecolor='white', linewidth=0.5, marker='s' if m.endswith('-q') else 'o', zorder=3)
     off = {'CNN': (-4, -8), 'Transformer-tiny': (3, -8), 'NB-word': (3, -7), 'BiLSTM': (-10, 4)}.get(m, (3, 2))
     ax.annotate(DISP[m], (b['lat_median_ms'], b['macro_f1']), fontsize=5.5, xytext=off, textcoords='offset points')
@@ -119,13 +113,20 @@ ax.set_xticks(range(len(labs))); ax.set_xticklabels([names[l] for l in labs]); a
 ax.set_xlabel('Predicted'); ax.set_ylabel('Gold'); fig.tight_layout(); fig.savefig(os.path.join(TEX, 'figs/cm_astd.pdf')); plt.close(fig)
 facts['cm_best_astd'] = cm.tolist()
 
-# sarcasm bars
+# sarcasm bars (non-sarcastic resampled to the sarcastic class mix)
+st = R('stats.json'); sa = st['sarcasm']
 fig, ax = plt.subplots(figsize=(3.4, 2.1)); x = np.arange(len(ALL)); w = 0.38
-ax.bar(x - w / 2, [cv[m]['non_sarcastic_macro_f1'] for m in ALL], w, color='#1f5fa8', label='Non-sarcastic')
-ax.bar(x + w / 2, [cv[m]['sarcastic_macro_f1'] for m in ALL], w, color='#c0392b', label='Sarcastic')
+ax.bar(x - w / 2, [sa[m]['non_sarcastic_matched_macro_f1']['mean'] for m in ALL], w, color='#1f5fa8', label='Non-sarcastic (class-matched)')
+ax.bar(x + w / 2, [sa[m]['sarcastic_macro_f1'] for m in ALL], w, color='#c0392b', label='Sarcastic')
 ax.set_xticks(x); ax.set_xticklabels([DISP[m] for m in ALL], rotation=55, ha='right', fontsize=5.5); ax.set_ylabel('Macro-F1')
 ax.legend(frameon=False, fontsize=6, ncol=2, loc='upper right'); ax.set_ylim(0, 0.72); ax.grid(axis='y', alpha=0.25, lw=0.4)
 fig.tight_layout(); fig.savefig(os.path.join(TEX, 'figs/sarcasm.pdf')); plt.close(fig)
-
+rows = []
+for m in ALL:
+    r = sa[m]; nm = r['non_sarcastic_matched_macro_f1']
+    rows.append(f"{DISP[m]} & {nm['mean']:.3f} & {r['sarcastic_macro_f1']:.3f} & {r['non_sarcastic']['balanced_acc']:.3f} & {r['sarcastic']['balanced_acc']:.3f} \\\\")
+    if m in ('SVM-word+char', 'fastText-subword'): rows.append('\\midrule')
+open(os.path.join(TEX, 'tab_sarcasm.tex'), 'w').write('\n'.join(rows))
+facts['stats'] = st
 json.dump(facts, open(os.path.join(RES, 'facts.json'), 'w'), indent=1, default=float)
 print('best_astd', best_astd, astd[best_astd]['mf1'], 'best_cv', best_cv, cv[best_cv]['mean_macro_f1'])
